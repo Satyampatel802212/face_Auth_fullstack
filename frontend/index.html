@@ -1,0 +1,101 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Face Auth — Register & Authenticate</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; }
+    #video { border: 1px solid #ccc; width: 480px; height: 360px; }
+    .controls { margin-top: 10px; }
+    input[type=text] { padding:8px; width:200px; }
+    button { padding:8px 12px; margin-left:6px; }
+    #log { margin-top:10px; white-space:pre-wrap; background:#f7f7f7; padding:8px; border:1px solid #eee; width:480px; }
+  </style>
+</head>
+<body>
+  <h2>Face Auth — Register & Authenticate</h2>
+  <video id="video" autoplay muted></video>
+  <div class="controls">
+    <input id="name" placeholder="Name for registration" type="text" />
+    <button id="captureRegister">Register</button>
+    <button id="captureAuth">Authenticate</button>
+  </div>
+  <div id="log"></div>
+
+  <script>
+  const video = document.getElementById('video');
+  const log = document.getElementById('log');
+  const nameInput = document.getElementById('name');
+  async function initCam(){
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      video.srcObject = stream;
+      await video.play();
+    } catch (e) {
+      log.innerText = 'Camera access denied or not available: ' + e;
+    }
+  }
+  initCam();
+
+  function captureFrame(){
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth || 480;
+    canvas.height = video.videoHeight || 360;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png');
+  }
+
+  async function postJSON(url, payload){
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type':'application/json' },
+      body: JSON.stringify(payload)
+    });
+    return res.json();
+  }
+
+  document.getElementById('captureRegister').addEventListener('click', async ()=>{
+    const nm = nameInput.value.trim();
+    if(!nm){ log.innerText = 'Please enter a name for registration.'; return; }
+    log.innerText = 'Capturing image...';
+    const img = captureFrame();
+    log.innerText = 'Sending to server for registration...';
+    try {
+      const resp = await postJSON('/register', { name: nm, image: img });
+      if(resp.ok === false){
+        log.innerText = 'Registration failed: ' + (resp.error || 'Unknown error');
+        return;
+      }
+      else if(resp.ok === true){
+        log.innerText = '✅Registration successful for ' + nm;
+        nameInput.value = '';
+        return;
+      }
+    } catch (e) {
+      log.innerText = 'Error: ' + e;
+    }
+  });
+
+  document.getElementById('captureAuth').addEventListener('click', async ()=>{
+    log.innerText = 'Capturing image...';
+    const img = captureFrame();
+    log.innerText = 'Sending to server for authentication...';
+    try {
+      const resp = await postJSON('/authenticate', { image: img });
+      if(resp.ok === false){
+        log.innerText = 'Authentication failed: ' + (resp.error || 'Unknown error');
+        return;
+      }
+      else if(resp.ok === true){
+        log.innerText = '✅ Authentication successful! Welcome, ' + (resp.name || 'User');
+        return;
+      }
+    
+    } catch (e) {
+      log.innerText = 'Error: ' + e;
+    }
+  });
+  </script>
+</body>
+</html>
